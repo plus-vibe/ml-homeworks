@@ -10,14 +10,17 @@ authors = [
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "boto3>=1.43.125",
+    "fastapi>=0.163.2",
     "matplotlib>=3.11.2",
     "mlflow==3.16.0",
     "numpy>=2.5.4",
     "pillow>=13.0.0",
+    "python-multipart>=0.0.34",
     "pyyaml>=6.0.3",
     "requests>=2.34.2",
     "scikit-learn>=1.9.1",
     "torch>=2.15.0",
+    "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
@@ -30,8 +33,13 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "boto3-stubs[s3]>=1.43.125",
-    "mypy==1.18.2",
+    "httpx>=0.29.0",
+    "mypy==1.20.2",
+    "onnx>=1.23.2",
+    "onnxruntime>=1.32.0",
+    "onnxscript>=0.7.2",
     "pre-commit==4.3.0",
+    "pytest>=9.2.0",
     "ruff==0.14.2",
     "types-pyyaml>=6.0.12.20261113",
 ]
@@ -83,3 +91,7 @@ torch = { index = "pytorch-cpu" }
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime", "onnxruntime.*"]
+ignore_missing_imports = true

@@ -600,3 +600,215 @@ s3://ml-datasets/models/<experiment_name>/<run_name>/
 Каждый запуск сетки выполняется в отдельном Docker-контейнере.
 
 Git-коммит реализации сетки: `12df882`.
+
+## Serving и инференс (ДЗ №4)
+
+### Архитектура
+
+Для развёртывания обученной модели используется следующий стек:
+
+- PyTorch — исходная обученная модель.
+- ONNX — переносимый формат модели.
+- ONNX Runtime — выполнение модели.
+- NVIDIA Triton Inference Server — сервер инференса.
+- FastAPI — REST API для взаимодействия с моделью.
+- Docker Compose — управление сервисами.
+
+Архитектура обработки запроса:
+
+```text
+Client
+  |
+  v
+FastAPI (8080)
+  |
+  | Image preprocessing
+  v
+Triton Inference Server (8000)
+  |
+  v
+ONNX Runtime
+  |
+  v
+CIFAR-10 Classifier
+  |
+  v
+Prediction + Top-5 probabilities
+```
+
+### Экспорт модели в ONNX
+
+Обученный checkpoint загружается из S3.
+
+Используемая модель:
+
+```text
+models/cifar10-simple-cnn/simple_cnn-lr0p003-batch_size64-seed42-6295b28f/
+```
+
+Экспорт выполняется командой:
+
+```bash
+make export-model
+```
+
+В результате создаётся структура:
+
+```text
+model_repository/
+└── cifar10_classifier/
+    ├── 1/
+    │   ├── model.onnx
+    │   └── model.onnx.data
+    ├── config.pbtxt
+    ├── labels.json
+    └── preprocessing.json
+```
+
+После экспорта проверяется структура ONNX и выполняется сравнение предсказаний PyTorch и ONNX Runtime.
+
+Результаты проверки:
+
+| Batch size | Максимальная абсолютная ошибка |
+|---|---:|
+| 1 | 0.00000048 |
+| 4 | 0.00000060 |
+
+Каталог `model_repository/` генерируется локально и исключён из Git.
+
+### Triton Inference Server
+
+Используется NVIDIA Triton Inference Server с ONNX Runtime Backend.
+
+| Параметр | Значение |
+|---|---|
+| Model name | cifar10_classifier |
+| Backend | onnxruntime |
+| Max batch size | 64 |
+| Dynamic batching | Enabled |
+| Max queue delay | 500 мкс |
+| Instance count | 1 |
+| Device | CPU |
+
+Используемые порты:
+
+- 8000 — HTTP/REST API.
+- 8001 — gRPC.
+- 8002 — Metrics.
+
+### FastAPI
+
+FastAPI предоставляет интерфейс для загрузки изображений и получения предсказаний.
+
+Адрес API:
+
+```text
+http://localhost:8080
+```
+
+Swagger UI:
+
+```text
+http://localhost:8080/docs
+```
+
+Реализованные endpoints:
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/` | Информация о сервисе |
+| GET | `/health` | Проверка доступности API и модели |
+| POST | `/predict` | Классификация изображения |
+
+#### Предобработка изображения
+
+Перед отправкой в Triton API выполняет:
+
+1. Чтение загруженного изображения.
+2. Преобразование в RGB.
+3. Изменение размера до 32 × 32.
+4. Преобразование пикселей в диапазон [0, 1].
+5. Нормализацию по mean и std обучающей выборки.
+6. Преобразование в формат NCHW.
+7. Отправку запроса в Triton.
+
+API возвращает название предсказанного класса, уверенность модели и пять наиболее вероятных классов.
+
+### Запуск инфраструктуры
+
+После настройки `.env` и наличия обученной модели в S3:
+
+```bash
+make infra-up
+make export-model
+make serving-up
+```
+
+Проверка доступности Triton:
+
+```bash
+curl http://localhost:8000/v2/health/ready
+```
+
+Проверка модели:
+
+```bash
+curl http://localhost:8000/v2/models/cifar10_classifier/ready
+```
+
+Проверка FastAPI:
+
+```bash
+curl http://localhost:8080/health
+```
+
+Пример классификации:
+
+```bash
+curl -X POST \
+  -F "file=@data/processed/cifar10/v1/images/test/test_04646.png" \
+  http://localhost:8080/predict
+```
+
+Управление сервисами:
+
+```bash
+make serving-status
+make serving-logs
+make serving-down
+```
+
+### Автоматическое тестирование
+
+Для API реализованы тесты pytest.
+
+Проверяются:
+
+- корневой endpoint;
+- предобработка изображений;
+- проверка готовности;
+- недоступность Triton;
+- успешная классификация;
+- пустой файл;
+- некорректное изображение;
+- превышение допустимого размера файла.
+
+Запуск тестов:
+
+```bash
+uv run pytest -v
+```
+
+Полная проверка:
+
+```bash
+make check
+```
+
+Последний успешный запуск: 8 тестов пройдены, Ruff и mypy ошибок не обнаружили.
+
+### Ограничения
+
+В текущей конфигурации Triton работает на CPU. Для использования GPU необходимы совместимые драйверы NVIDIA и NVIDIA Container Toolkit.
+
+Качество классификации зависит от обученной модели. Успешная работа API и ONNX Runtime подтверждает корректность инфраструктуры инференса, но не гарантирует высокой точности классификации.

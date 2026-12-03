@@ -1,4 +1,4 @@
-.PHONY: setup check lint format-check typecheck format
+.PHONY: setup check lint format-check typecheck format test
 .PHONY: s3-up s3-down s3-status
 .PHONY: ingest download-raw convert split statistics publish data
 
@@ -18,7 +18,7 @@ setup:
 	"$$UV_BIN" sync --frozen && \
 	"$$UV_BIN" run --no-sync pre-commit install
 
-check: lint format-check typecheck
+check: lint format-check typecheck test
 
 lint:
 	uv run --no-sync ruff check .
@@ -28,6 +28,9 @@ format-check:
 
 typecheck:
 	uv run --no-sync mypy src
+
+test:
+	uv run --no-sync pytest -q
 
 format:
 	uv run ruff format .
@@ -114,3 +117,26 @@ experiments:
 experiments-dry-run:
 	uv run python -m ds_infrastructure_hw.experiments.grid \
 		--config $(CONFIG) --dry-run
+
+# Model serving (HW4)
+.PHONY: export-model serving-up serving-down serving-status serving-logs
+
+MODEL_S3_PREFIX ?= models/cifar10-simple-cnn/simple_cnn-lr0p003-batch_size64-seed42-6295b28f
+
+export-model:
+	@set -a; . ./.env; set +a; \
+	OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+	uv run python -m ds_infrastructure_hw.serving.export \
+		--s3-prefix "$(MODEL_S3_PREFIX)"
+
+serving-up:
+	docker compose up -d --build --wait triton api
+
+serving-down:
+	docker compose stop api triton
+
+serving-status:
+	docker compose ps -a triton api
+
+serving-logs:
+	docker compose logs -f --tail=100 triton api
