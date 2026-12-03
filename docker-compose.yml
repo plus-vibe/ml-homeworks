@@ -141,6 +141,66 @@ services:
       - trainer_cache:/app/data/cache
     restart: "no"
 
+  triton:
+    image: nvcr.io/nvidia/tritonserver:26.09-py3
+    restart: unless-stopped
+    command:
+      - tritonserver
+      - --model-repository=/models
+      - --disable-auto-complete-config
+      - --log-verbose=0
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8002:8002"
+    volumes:
+      - ./model_repository:/models:ro
+    environment:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+    mem_limit: 2g
+    cpus: 2.0
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v2/health/ready', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      triton:
+        condition: service_healthy
+    environment:
+      TRITON_URL: http://triton:8000
+      MODEL_NAME: cifar10_classifier
+      LABELS_PATH: /models/cifar10_classifier/labels.json
+      PREPROCESSING_PATH: /models/cifar10_classifier/preprocessing.json
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./model_repository:/models:ro
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"
+      interval: 15s
+      timeout: 8s
+      retries: 10
+      start_period: 20s
+
 volumes:
   rustfs_data:
   postgres_data:

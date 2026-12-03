@@ -63,3 +63,6 @@ Thumbs.db
 # Python cache
 __pycache__/
 *.py[cod]
+
+# Generated Triton model repository
+model_repository/
