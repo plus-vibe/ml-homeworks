@@ -6,6 +6,7 @@ import argparse
 import io
 import json
 import math
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -309,6 +310,14 @@ def export_model(s3_prefix: str, output_path: Path) -> None:
             },
         },
     )
+
+    template = Path("configs/triton_cifar10.pbtxt")
+    if not template.is_file():
+        raise FileNotFoundError(f"Missing Triton template: {template}")
+
+    config_path = model_root / "config.pbtxt"
+    shutil.copyfile(template, config_path)
+    print(f"Triton config saved: {config_path}")
 
     print("\nExport completed successfully.")
     print(f"Model: {output_path}")

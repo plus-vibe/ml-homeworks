@@ -201,6 +201,39 @@ services:
       retries: 10
       start_period: 20s
 
+
+  demo:
+    build:
+      context: .
+      dockerfile: Dockerfile.demo
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PREDICT_API_URL: http://api:8080
+      LABELS_PATH: /models/cifar10_classifier/labels.json
+      EXAMPLES_DIR: /app/demo/examples
+      GRADIO_SERVER_NAME: "0.0.0.0"
+      GRADIO_SERVER_PORT: "7860"
+      GRADIO_ANALYTICS_ENABLED: "False"
+    ports:
+      - "127.0.0.1:7860:7860"
+    volumes:
+      - ./model_repository:/models:ro
+    mem_limit: 1g
+    cpus: 1.0
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/', timeout=5)"
+      interval: 15s
+      timeout: 8s
+      retries: 10
+      start_period: 60s
+
 volumes:
   rustfs_data:
   postgres_data:

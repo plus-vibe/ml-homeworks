@@ -15,6 +15,7 @@ from PIL import Image, UnidentifiedImageError
 
 TRITON_URL = os.getenv("TRITON_URL", "http://localhost:8000").rstrip("/")
 MODEL_NAME = os.getenv("MODEL_NAME", "cifar10_classifier")
+MODEL_VERSION = os.getenv("MODEL_VERSION", "1")
 
 LABELS_PATH = Path(
     os.getenv(
@@ -244,6 +245,11 @@ async def predict(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
 
     return {
         "filename": file.filename,
+        "model_name": MODEL_NAME,
+        "model_version": MODEL_VERSION,
+        "class_id": int(top_indices[0]),
+        "class_name": LABELS[int(top_indices[0])],
+        "probabilities": [float(p) for p in probabilities],
         "predicted_class": top_5[0]["class_name"],
         "confidence": top_5[0]["probability"],
         "top_5": top_5,
