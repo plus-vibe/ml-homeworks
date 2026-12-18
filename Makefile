@@ -140,3 +140,19 @@ serving-status:
 
 serving-logs:
 	docker compose logs -f --tail=100 triton api
+
+.PHONY: export demo-up demo-down demo-status
+
+export: export-model
+
+demo-up:
+	@test -f model_repository/cifar10_classifier/config.pbtxt || { \
+		echo "Run make export before starting the demo"; exit 1; \
+	}
+	docker compose up -d --build --wait triton api demo
+
+demo-down:
+	docker compose stop demo api triton
+
+demo-status:
+	docker compose ps -a triton api demo
